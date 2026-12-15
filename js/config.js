@@ -7,5 +7,5 @@ export const SUPABASE_ANON_KEY = TESTE ? 'chave-de-teste' : 'sb_publishable_3pBT
 
 export const PIX = { chave: '01701e4c-87e7-4a4d-a040-ec31e1d9efcd', nome: 'Samara Veras', cidade: 'Vargem Grande' };
 export const WHATSAPP = '5598991849022';
-// TODO Samara confirmar
+// Política aprovada em 15/12/2026
 export const POLITICA = 'Remarcações com até 24h de antecedência. Em caso de falta sem aviso, o sinal não é devolvido.';
