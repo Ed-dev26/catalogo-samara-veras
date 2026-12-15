@@ -251,7 +251,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
 .sheet .content{padding:14px 24px 24px;overflow-y:auto;flex:1}
 .sheet .content>p{color:var(--taupe-esc);margin:18px 0;font-size:15.5px}
 .sheet footer{padding:16px 24px;border-top:1px solid var(--borda);display:flex;gap:10px;background:#fff}
-.sheet footer .btn{flex:1}
+.sheet footer .btn{flex:1}.sheet footer{flex-wrap:wrap}.sheet footer .duv{flex-basis:100%;text-align:center;font-size:13px;color:var(--taupe);text-decoration:underline}
 .thumbs{display:flex;gap:8px;margin-top:10px}
 .thumbs button{width:60px;height:60px;border-radius:4px;overflow:hidden;border:1.5px solid transparent;opacity:.55;transition:.25s}
 .thumbs button.on{border-color:var(--taupe-esc);opacity:1}
@@ -338,7 +338,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
       <span><b>SAMARA VERAS</b><small>ESTÉTICA AVANÇADA</small></span>
     </a>
     <nav class="menu"><a href="#sobre">Sobre</a><a href="#procedimentos">Procedimentos</a><a href="#resultados">Resultados</a><a href="#contato">Contato</a></nav>
-    <a class="btn btn-main btn-sm wa" data-msg="Olá, Samara! Vim pelo catálogo e gostaria de agendar uma avaliação." href="#" target="_blank" rel="noopener"><svg data-i="wa"></svg>Agendar</a>
+    <a class="btn btn-main btn-sm" href="/agendar/">Agendar</a>
   </div>
 </header>
 
@@ -352,7 +352,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
         <div class="sub rv d1">Um guia para conhecer meus serviços</div>
         <p class="lead rv d2">Cuidado que realça sua melhor versão.</p>
         <div class="ctas rv d3">
-          <a class="btn btn-main shine wa" data-msg="Olá, Samara! Vim pelo catálogo e gostaria de agendar uma avaliação." href="#" target="_blank" rel="noopener"><svg data-i="wa"></svg>Agendar avaliação</a>
+          <a class="btn btn-main shine" href="/agendar/">Agendar horário</a>
           <a class="btn btn-line" href="#procedimentos">Ver serviços</a>
         </div>
         <div class="trust rv d4">
@@ -401,7 +401,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
     <div class="wrap">
       <div class="head rv"><div class="eyebrow">Atendimento</div><h2 class="title">Como agendar</h2><div class="rule"><svg data-i="spark"></svg></div></div>
       <div class="steps">
-        <div class="step rv d1"><b>01</b><h3>Fale comigo</h3><p>Chame no WhatsApp e conte o que você gostaria de tratar.</p></div>
+        <div class="step rv d1"><b>01</b><h3>Escolha seu horário</h3><p>Agende online e garanta o horário com sinal de 50% via Pix. Dúvidas? Chame no WhatsApp.</p></div>
         <div class="step rv d2"><b>02</b><h3>Avaliação</h3><p>Analisamos sua pele e suas expectativas para indicar o procedimento ideal.</p></div>
         <div class="step rv d3"><b>03</b><h3>Seu tratamento</h3><p>Valores, número de sessões e cuidados são combinados com você no atendimento.</p></div>
       </div>
@@ -583,7 +583,7 @@ function openSheet(id){
     sheet.innerHTML=`<header><div><div class="eyebrow">${p.cats.join(' · ')}${p.tag?' · '+p.tag:''}</div><h3>${p.nome}</h3>${p.sub?`<div style="color:var(--taupe);font-size:13.5px;margin-top:4px">${p.sub}</div>`:''}</div><button class="x" data-close aria-label="Fechar">${svg('x')}</button></header>
     <div class="content">${top}<p>${p.long}</p>
       <div class="info"><div>${svg('check')}Avaliação antes de iniciar o tratamento</div><div>${svg('check')}Valor por sessão: <b style="color:var(--ouro-txt);margin-left:4px">${brl(p.preco)}</b></div><div>${svg('check')}Número de sessões definido na avaliação</div></div></div>
-    <footer><a class="btn btn-main shine" href="${wa('Olá, Samara! Vim pelo catálogo e tenho interesse em: '+p.nome+'. Pode me passar mais informações?')}" target="_blank" rel="noopener">${svg('wa')}Agendar este</a></footer>`;
+    <footer><a class="btn btn-main shine" href="/agendar/?p=${p.id}">Agendar este</a><a class="duv" href="${wa('Olá, Samara! Vim pelo catálogo e tenho interesse em: '+p.nome+'. Pode me passar mais informações?')}" target="_blank" rel="noopener">Dúvidas? Fale no WhatsApp</a></footer>`;
     bindCompare(sheet);sheet.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{k=+b.dataset.k;draw()});
   };
   draw();sheet.classList.add('open');scrim.classList.add('open');document.body.style.overflow='hidden';
