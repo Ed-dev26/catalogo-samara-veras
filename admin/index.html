@@ -152,7 +152,7 @@ function abrir(id) {
   const lbl = { aguardando_pix: 'Aguardando Pix do sinal', confirmado: 'Sinal confirmado', concluido: 'Concluído · pago', faltou: 'Faltou' }[r.status];
   let acts = '';
   if (r.status === 'aguardando_pix') acts = `<button class="btn btn-main" data-a="confirmado">Confirmar Pix do sinal</button><button class="btn btn-line" data-a="cancelado">Cancelar e liberar</button>`;
-  if (r.status === 'confirmado') acts = `<button class="btn btn-main" data-a="concluido">Atendido · restante pago (Pix)</button><button class="btn btn-line" data-a="faltou">Marcar falta</button>`;
+  if (r.status === 'confirmado') acts = `<button class="btn btn-main" data-a="concluido">Atendido · restante pago (Pix)</button><button class="btn btn-line" data-a="faltou">Marcar falta</button><button class="btn btn-line" data-a="cancelado" style="flex-basis:100%">Cancelar e liberar</button>`;
   if (r.status === 'concluido' || r.status === 'faltou') acts = `<button class="btn btn-line" data-a="confirmado">Desfazer</button>`;
   const tel = r.whatsapp.length <= 11 ? '55' + r.whatsapp : r.whatsapp;
   $('#modal').innerHTML = `<h4>${esc(r.nome)}</h4><span class="tag">${lbl}</span>

@@ -54,7 +54,8 @@ const reais = c => (c / 100).toFixed(2).replace('.', ',');
 export async function exportarCsv(de, ate) {
   const [rs, ps] = await Promise.all([listarReservas(de, ate), q(sb.from('procedimentos').select('id,nome'))]);
   const nome = id => ps.find(p => p.id === id)?.nome || id;
-  const limpa = s => String(s).replace(/[;\r\n"]/g, ' ');
+  // sem ; quebras ou aspas, e sem começar com = + - @ (o Excel trataria como fórmula)
+  const limpa = s => String(s).replace(/[;\r\n"]/g, ' ').replace(/^[=+\-@\t]/, "'$&");
   const linhas = rs.map(r => {
     const l = hojeBR(new Date(r.inicio)); const [a, m, d] = l.data.split('-');
     return [`${d}/${m}/${a}`, hm(l.min), limpa(nome(r.procedimento_id)), limpa(r.nome), r.whatsapp, reais(r.valor_centavos), reais(r.sinal_centavos), r.status].join(';');

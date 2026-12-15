@@ -69,6 +69,22 @@ export const tests = [
     assert.equal(txt.split('\r\n')[0], 'data;hora;procedimento;nome;whatsapp;valor;sinal;status');
     assert.match(txt, /Limpeza de pele;Ana Paula;98991234567;120,00;60,00;aguardando_pix/);
   }],
+  ['CSV não deixa nome virar fórmula no Excel', async ({ page, BASE }) => {
+    await login(page, BASE, { reservas: [R('x1', addDias(seg, 1), '09:00', '10:30', 'limpeza', '=HYPERLINK("http://x")', 'confirmado')] });
+    await page.locator('.ev').first().waitFor();
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#exportar')]);
+    const linha = (await readFile(await dl.path(), 'utf8')).split('\r\n')[1].split(';');
+    assert.ok(!/^[=+\-@]/.test(linha[3]), linha[3]);
+  }],
+  ['cancelar reserva confirmada libera o horário', async ({ page, BASE }) => {
+    const f = await login(page, BASE);
+    await page.locator('.ev.confirmado').click();
+    await page.getByText('Cancelar e liberar').click();
+    await page.waitForTimeout(300);
+    const r = f.log.find(x => x.method === 'PATCH' && x.path === '/rest/v1/reservas');
+    assert.ok(r, 'sem PATCH'); assert.match(r.query, /id=eq\.r2/); assert.equal(JSON.parse(r.body).status, 'cancelado');
+    assert.equal(await page.locator('.ev.confirmado').count(), 0);
+  }],
   ['sair volta ao login', async ({ page, BASE }) => {
     await login(page, BASE);
     await page.locator('.ev').first().waitFor();
