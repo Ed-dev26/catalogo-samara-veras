@@ -8,7 +8,7 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS "$URL/rest/v1/procedimentos?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
+      - run: curl -fsS "$URL/rest/v1/procedimentos?select=id&limit=1" -H "apikey: $KEY"
         env:
-          URL: __PREENCHER__
-          KEY: __PREENCHER__
+          URL: https://xeyyprjnqsfyahudaass.supabase.co
+          KEY: sb_publishable_3pBTlm4U2l8IiNiUtOVDOg_MEXH0F7u  # chave pública (publishable), não é segredo
