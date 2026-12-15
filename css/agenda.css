@@ -119,3 +119,4 @@ input:focus{outline:2px solid #e6c873;border-color:transparent}
 .err{color:#8f2a2a;font-size:13.5px;margin-top:8px;min-height:1.2em}
 .top .sair{margin-left:auto;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--taupe)}
 .wa2{display:block;text-align:center;font-size:13px;color:var(--ouro-txt);margin-top:10px;text-decoration:underline}
+[hidden]{display:none!important}

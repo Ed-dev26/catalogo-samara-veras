@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Agende seu horário · Samara Veras</title>
+<meta name="description" content="Escolha o procedimento, o dia e o horário. O horário fica garantido com o sinal de 50% via Pix.">
+<meta property="og:title" content="Agende seu horário · Samara Veras">
+<meta property="og:description" content="Escolha o procedimento, o dia e o horário livre.">
+<meta property="og:image" content="https://catalogo-samara-veras.netlify.app/previa-whatsapp.jpg">
+<link rel="icon" href="/img/logo-simbolo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/agenda.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a href="/"><img src="/img/logo-simbolo.png" alt="Samara Veras"></a>
+  <div class="brand"><b>SAMARA VERAS</b><small>Estética Avançada</small></div>
+  <a class="sair" href="/">‹ Catálogo</a>
+</div></header>
+
+<main>
+<section class="view on" id="v-cliente">
+  <h2>Agende seu horário</h2>
+  <p class="sub">Escolha o procedimento, o dia e o horário. O horário fica garantido com o sinal de 50% via Pix.</p>
+  <div id="falha" hidden class="step"><p class="empty">Não foi possível conectar. Tente de novo.</p><button class="btn btn-line full" id="tentar">Tentar de novo</button></div>
+
+  <div class="step" id="s1"><h3><i>1</i>Procedimento</h3><div class="procs" id="procs"><p class="carregando">Carregando…</p></div></div>
+
+  <div class="step lock" id="s2"><h3><i>2</i>Dia e horário</h3>
+    <div class="wk"><button class="nav" id="cPrev" aria-label="Semana anterior">‹</button><b id="cWeek"></b><button class="nav" id="cNext" aria-label="Próxima semana">›</button></div>
+    <div class="days" id="days"></div>
+    <div id="slots"></div>
+    <p class="lg">● com horários livres &nbsp; ○ sem horários</p>
+  </div>
+
+  <div class="step lock" id="s3"><h3><i>3</i>Seus dados</h3>
+    <label for="nome">Nome</label><input type="text" id="nome" placeholder="Seu nome" autocomplete="name" maxlength="80">
+    <label for="tel">WhatsApp</label><input type="tel" id="tel" placeholder="(98) 9 0000-0000" autocomplete="tel" maxlength="20">
+    <p class="priv">Seus dados são usados só para o agendamento.</p>
+  </div>
+
+  <div class="step lock" id="s4"><h3><i>4</i>Resumo e sinal</h3>
+    <div class="resumo" id="resumo"></div>
+    <p class="politica" id="politica"></p>
+    <button class="btn btn-main full" id="reservar" disabled>Reservar e pagar sinal via Pix</button>
+    <div id="pagto"></div>
+    <a class="wa2" id="duvidas" target="_blank" rel="noopener">Dúvidas? Fale no WhatsApp</a>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+import { brl, sinal, durTxt, hm, slotIso, hojeBR, freeSlots, diaSemana, addDias } from '/js/agenda-core.js';
+import { pixPayload } from '/js/pix.js';
+import qrcode from '/vendor/qrcode.mjs';
+import { carregarPublico, criarReserva } from '/js/api.js';
+import { PIX, WHATSAPP, POLITICA } from '/js/config.js';
+
+const $ = s => document.querySelector(s);
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const dm = s => s.slice(8, 10) + '/' + s.slice(5, 7);
+const fmtDia = s => DIAS[diaSemana(s)] + ', ' + dm(s);
+const segunda = s => addDias(s, -((diaSemana(s) + 6) % 7));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const wa = t => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t)}`;
+
+let D = null; // dados públicos
+const st = { proc: null, week: segunda(hojeBR().data), data: null, ini: null, enviando: false };
+const P = id => D.procedimentos.find(p => p.id === id);
+const livres = data => freeSlots({ data, dur: P(st.proc).duracao_min, horarios: D.horarios, folgas: D.folgas, ocupados: D.ocupados, config: D.config });
+
+$('#politica').textContent = POLITICA;
+$('#duvidas').href = wa('Olá, Samara! Tenho uma dúvida sobre o agendamento.');
+
+async function carregar() {
+  const hoje = hojeBR().data;
+  try {
+    D = await carregarPublico(hoje, addDias(hoje, 7 * 6));
+    $('#falha').hidden = true;
+    return true;
+  } catch {
+    $('#falha').hidden = false;
+    return false;
+  }
+}
+
+function renderProcs() {
+  $('#procs').innerHTML = D.procedimentos.map(p => `<button class="proc ${st.proc === p.id ? 'on' : ''}" data-p="${p.id}"><em>${brl(p.preco_centavos)}</em><b>${esc(p.nome)}</b><span>${durTxt(p.duracao_min)}</span></button>`).join('');
+}
+function renderDays() {
+  if (!st.proc) return;
+  const hoje = hojeBR().data, m = st.week, fim = addDias(m, 6);
+  $('#cWeek').textContent = dm(m) + ' a ' + dm(fim);
+  $('#cPrev').disabled = m <= segunda(hoje);
+  $('#cNext').disabled = m >= segunda(addDias(hoje, D.config.semanas_abertas * 7));
+  $('#days').innerHTML = [0, 1, 2, 3, 4, 5, 6].map(i => {
+    const s = addDias(m, i), n = livres(s).length;
+    return `<button class="day ${n ? '' : 'none'} ${st.data === s ? 'on' : ''}" data-d="${s}" ${n ? '' : 'disabled'}><small>${DIAS[diaSemana(s)]}</small><b>${s.slice(8, 10)}</b><u></u></button>`;
+  }).join('');
+  renderSlots();
+}
+function renderSlots() {
+  if (!st.data) { $('#slots').innerHTML = '<p class="empty">Escolha um dia com ● para ver os horários livres.</p>'; return; }
+  const sl = livres(st.data), p = P(st.proc);
+  $('#slots').innerHTML = `<p class="empty" style="margin-top:12px">Horários livres em <b style="color:var(--texto);font-weight:500">${fmtDia(st.data)}</b> · duração ${durTxt(p.duracao_min)}</p><div class="slots">` +
+    (sl.length ? sl.map(t => `<button class="slot ${st.ini === t ? 'on' : ''}" data-t="${t}">${hm(t)}</button>`).join('') : '<p class="empty">Sem horários neste dia.</p>') + '</div>';
+}
+const telDigitos = () => $('#tel').value.replace(/\D/g, '');
+function renderResumo() {
+  const p = st.proc && P(st.proc), ok = p && st.data && st.ini != null;
+  ['#s2', '#s3', '#s4'].forEach((s, i) => $(s).classList.toggle('lock', i === 0 ? !p : !ok));
+  if (!ok) { $('#resumo').innerHTML = ''; $('#reservar').disabled = true; return; }
+  const v = p.preco_centavos, si = sinal(v);
+  $('#resumo').innerHTML = `<div><span>${esc(p.nome)}</span><span>${brl(v)}</span></div><div><span>${fmtDia(st.data)} às ${hm(st.ini)}</span><span>${durTxt(p.duracao_min)}</span></div>
+   <div class="tot"><span>Sinal agora (Pix, 50%)</span><b>${brl(si)}</b></div><div><span>Restante no dia (Pix)</span><span>${brl(v - si)}</span></div>`;
+  const tl = telDigitos().length;
+  $('#reservar').disabled = st.enviando || !($('#nome').value.trim().length > 1 && tl >= 10 && tl <= 13);
+}
+function limparPagto() { $('#pagto').innerHTML = ''; clearInterval(tmr); $('#reservar').hidden = false; st.enviando = false; }
+
+$('#procs').onclick = e => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  st.proc = b.dataset.p; st.data = null; st.ini = null; limparPagto();
+  renderProcs(); renderDays(); renderResumo();
+  $('#s2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+$('#days').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; st.data = b.dataset.d; st.ini = null; limparPagto(); renderDays(); renderResumo(); };
+$('#slots').onclick = e => {
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  st.ini = +b.dataset.t; limparPagto(); renderSlots(); renderResumo();
+  $('#s3').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+$('#cPrev').onclick = () => { st.week = addDias(st.week, -7); st.data = null; st.ini = null; renderDays(); renderResumo(); };
+$('#cNext').onclick = () => { st.week = addDias(st.week, 7); st.data = null; st.ini = null; renderDays(); renderResumo(); };
+['#nome', '#tel'].forEach(s => $(s).oninput = renderResumo);
+$('#tentar').onclick = iniciar;
+
+const MSG = {
+  HORARIO_INDISPONIVEL: 'Esse horário acabou de ser reservado. Escolha outro.',
+  FORA_DO_EXPEDIENTE: 'Esse horário não está mais disponível. Escolha outro.',
+  LIMITE_PENDENTES: 'Você já tem reservas aguardando pagamento. Fale com a Samara pelo WhatsApp.',
+  DADOS_INVALIDOS: 'Confira seu nome e o número de WhatsApp com DDD.',
+  PROCEDIMENTO_INVALIDO: 'Esse procedimento não está disponível para agendamento online.',
+  REDE: 'Não foi possível conectar. Tente de novo.',
+};
+
+$('#reservar').onclick = async () => {
+  const p = P(st.proc), data = st.data, ini = st.ini, nome = $('#nome').value.trim().replace(/\s+/g, ' ');
+  st.enviando = true; renderResumo(); $('#reservar').textContent = 'Reservando…';
+  try {
+    const r = await criarReserva({ procedimento: p.id, inicio: slotIso(data, ini), nome, whatsapp: telDigitos() });
+    mostrarPix(p, data, ini, nome, r);
+  } catch (e) {
+    toast(MSG[e.message] || 'Algo deu errado. Tente de novo.');
+    if (e.message === 'HORARIO_INDISPONIVEL' || e.message === 'FORA_DO_EXPEDIENTE') {
+      st.ini = null;
+      if (await carregar()) { renderDays(); }
+    }
+    st.enviando = false;
+  }
+  $('#reservar').textContent = 'Reservar e pagar sinal via Pix';
+  renderResumo();
+};
+
+let tmr;
+function mostrarPix(p, data, ini, nome, r) {
+  const valor = r.sinal_centavos;
+  const txid = String(r.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase();
+  const code = pixPayload({ chave: PIX.chave, nome: PIX.nome, cidade: PIX.cidade, valorCentavos: valor, txid });
+  const q = qrcode(0, 'M'); q.addData(code); q.make();
+  const msg = `Olá, Samara! Fiz a reserva de ${p.nome} para ${dm(data)} às ${hm(ini)}. Segue o comprovante do sinal de ${brl(valor)}. Nome: ${nome}.`;
+  $('#pagto').innerHTML = `<div class="pix"><b style="font-weight:500">Pague o sinal de ${brl(valor)} via Pix</b>
+   <div style="font-size:13px;color:var(--taupe);margin-top:2px">Seu horário fica reservado por <span class="timer" id="timer">30:00</span>. Sem o pagamento, ele é liberado.</div>
+   <div class="qr"><img alt="QR Code Pix" src="${q.createDataURL(6, 8)}"></div>
+   <label>Pix copia e cola</label><code id="copiaecola">${code}</code>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-line" style="flex:1" id="copiar">Copiar código Pix</button><a class="btn btn-main" style="flex:1;text-decoration:none" id="paguei" target="_blank" rel="noopener">Já paguei · enviar comprovante</a></div>
+   <p class="note">Confira o nome <b>${PIX.nome}</b> no app do banco antes de confirmar. A Samara confirma o seu horário assim que vir o Pix.</p></div>`;
+  $('#paguei').href = wa(msg);
+  $('#copiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(code); toast('Código copiado. Cole no app do seu banco.'); }
+    catch { const s = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#copiaecola')); s.removeAllRanges(); s.addRange(rg); toast('Código selecionado. Copie e cole no app do seu banco.'); }
+  };
+  const fimMs = Date.parse(r.expira_em);
+  clearInterval(tmr);
+  const tick = () => {
+    const el = $('#timer'); if (!el) { clearInterval(tmr); return; }
+    const rest = Math.max(0, fimMs - Date.now());
+    el.textContent = String(Math.floor(rest / 60000)).padStart(2, '0') + ':' + String(Math.floor(rest / 1000) % 60).padStart(2, '0');
+    if (!rest) { clearInterval(tmr); el.textContent = 'encerrado'; }
+  };
+  tick(); tmr = setInterval(tick, 1000);
+  $('#reservar').hidden = true;
+  $('#pagto').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3500); }
+
+async function iniciar() {
+  if (!(await carregar())) return;
+  const pre = new URLSearchParams(location.search).get('p');
+  if (pre && D.procedimentos.some(p => p.id === pre)) st.proc = pre;
+  renderProcs(); renderDays(); renderResumo();
+  if (st.proc) $('#s2').scrollIntoView({ block: 'start' });
+}
+iniciar();
+</script>
+</body>
+</html>
