@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Minha agenda · Samara Veras</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/img/logo-simbolo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/agenda.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <img src="/img/logo-simbolo.png" alt="">
+  <div class="brand"><b>SAMARA VERAS</b><small>Minha agenda</small></div>
+  <button class="sair" id="sair" hidden>Sair</button>
+</div></header>
+
+<main>
+<section id="login" hidden>
+  <div class="step login">
+    <h2 style="font-size:26px">Entrar</h2>
+    <p class="sub">Área da Samara.</p>
+    <form id="formLogin">
+      <label for="email">E-mail</label><input type="email" id="email" autocomplete="username">
+      <label for="senha">Senha</label><input type="password" id="senha" autocomplete="current-password">
+      <p class="err" id="loginErr"></p>
+      <button class="btn btn-main full" id="entrar" type="submit">Entrar</button>
+    </form>
+  </div>
+</section>
+
+<section id="app" hidden>
+  <h2>Minha agenda</h2>
+  <p class="sub" id="atualizado">&nbsp;</p>
+  <div class="sh"><button class="on" data-s="semana">Semana</button><button data-s="horarios">Horários de trabalho</button><button data-s="folgas">Folgas</button></div>
+
+  <div id="sp-semana">
+    <div class="kpis" id="kpis"></div>
+    <div class="wk"><button class="nav" id="sPrev" aria-label="Semana anterior">‹</button><b id="sWeek"></b><button class="nav" id="sNext" aria-label="Próxima semana">›</button></div>
+    <div class="gridwrap"><div class="grid" id="grid"></div></div>
+    <div class="legend"><span><i style="background:var(--btn)"></i>Sinal confirmado</span><span><i style="background:#fff3d4;border:1px dashed #c99a34"></i>Aguardando Pix</span><span><i style="background:#e7f1e3"></i>Concluído (pago)</span><span><i style="background:#f6e3e1"></i>Faltou</span><span><i style="background:repeating-linear-gradient(135deg,#f7f2ea 0 4px,#ece3d5 4px 8px)"></i>Fechado</span></div>
+    <p class="note">Toque numa reserva para confirmar o Pix, registrar o pagamento do restante ou marcar falta.</p>
+    <button class="btn btn-line full" id="exportar">Exportar planilha da semana</button>
+  </div>
+
+  <div id="sp-horarios" hidden>
+    <p class="note">Ligue os dias em que atende e defina o horário. As clientes só veem horários dentro dessas faixas (com pausa de almoço das 12h às 13h).</p>
+    <div class="cfg" id="cfg"></div>
+  </div>
+
+  <div id="sp-folgas" hidden>
+    <p class="note">Bloqueie dias inteiros (folga, feriado, curso). Nesses dias nenhum horário aparece para as clientes.</p>
+    <div class="step"><label for="fdata">Dia</label><input type="date" id="fdata"><button class="btn btn-line full" id="addFolga">Bloquear este dia</button></div>
+    <div class="list" id="folgas"></div>
+  </div>
+</section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module">
+import { brl, durTxt, hm, toMin, hojeBR, diaSemana, addDias } from '/js/agenda-core.js';
+import { carregarPublico, entrar, sair, sessao, listarReservas, mudarStatus, salvarHorario, addFolga, removerFolga, exportarCsv } from '/js/api.js';
+
+const $ = s => document.querySelector(s);
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const NOMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const dm = s => s.slice(8, 10) + '/' + s.slice(5, 7);
+const fmtDia = s => DIAS[diaSemana(s)] + ', ' + dm(s);
+const segunda = s => addDias(s, -((diaSemana(s) + 6) % 7));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const H0 = 7 * 60, H1 = 20 * 60, ROW = 26;
+
+let D = null, R = [], semana = segunda(hojeBR().data);
+const P = id => D.procedimentos.find(p => p.id === id) || { nome: id, duracao_min: 60 };
+const vencida = r => r.status === 'aguardando_pix' && Date.parse(r.criada_em) + D.config.hold_min * 60000 < Date.now();
+const classe = r => r.status === 'aguardando_pix' ? 'pendente' : r.status;
+const local = r => { const a = hojeBR(new Date(r.inicio)), b = hojeBR(new Date(r.fim)); return { data: a.data, ini: a.min, fim: b.data === a.data ? b.min : 24 * 60 }; };
+
+/* ---------- login ---------- */
+function mostrar(logado) {
+  $('#login').hidden = logado; $('#app').hidden = !logado; $('#sair').hidden = !logado;
+}
+$('#formLogin').onsubmit = async e => {
+  e.preventDefault(); $('#loginErr').textContent = ''; $('#entrar').disabled = true;
+  try { await entrar($('#email').value.trim(), $('#senha').value); mostrar(true); await atualizar(); }
+  catch (err) { $('#loginErr').textContent = err.message === 'REDE' ? 'Não foi possível conectar. Tente de novo.' : 'E-mail ou senha incorretos'; }
+  $('#entrar').disabled = false;
+};
+$('#sair').onclick = async () => { await sair(); R = []; mostrar(false); };
+
+/* ---------- dados ---------- */
+async function atualizar() {
+  try {
+    const hoje = hojeBR().data;
+    D = await carregarPublico(hoje, hoje);
+    R = await listarReservas(semana, addDias(semana, 6));
+    $('#atualizado').textContent = 'Atualizado às ' + hm(hojeBR().min);
+  } catch { toast('Não foi possível conectar. Tente de novo.'); return; }
+  renderGrid();
+  if (!$('#sp-horarios').hidden) renderCfg();
+  if (!$('#sp-folgas').hidden) renderFolgas();
+}
+setInterval(() => { if (!$('#app').hidden) atualizar(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#app').hidden) atualizar(); });
+
+/* ---------- semana ---------- */
+function renderGrid() {
+  const m = semana, fim = addDias(m, 6), hoje = hojeBR().data;
+  $('#sWeek').textContent = dm(m) + ' a ' + dm(fim);
+  const ds = [0, 1, 2, 3, 4, 5, 6].map(i => addDias(m, i));
+  const almoco = [toMin(D.config.almoco_ini), toMin(D.config.almoco_fim)];
+  let h = '<div class="gh"></div>';
+  ds.forEach(d => h += `<div class="gh ${d === hoje ? 'hoje' : ''}">${DIAS[diaSemana(d)]}<b>${d.slice(8, 10)}</b></div>`);
+  for (let t = H0; t < H1; t += 30) {
+    h += `<div class="tc">${t % 60 ? '' : hm(t)}</div>`;
+    ds.forEach(d => {
+      const c = D.horarios.find(x => x.dia_semana === diaSemana(d));
+      const off = !c || !c.ativo || D.folgas.includes(d) || t < toMin(c.inicio) || t >= toMin(c.fim) || (t >= almoco[0] && t < almoco[1]);
+      h += `<div class="cell ${off ? 'off' : ''}"></div>`;
+    });
+  }
+  const g = $('#grid'); g.innerHTML = h;
+  const head = g.querySelector('.gh').offsetHeight, colW = (g.offsetWidth - 46) / 7;
+  const vis = R.filter(r => !vencida(r) && ['aguardando_pix', 'confirmado', 'concluido', 'faltou'].includes(r.status));
+  vis.forEach(r => {
+    const l = local(r), i = ds.indexOf(l.data); if (i < 0) return;
+    const el = document.createElement('div');
+    el.className = 'ev ' + classe(r); el.dataset.id = r.id;
+    const top = Math.max(l.ini, H0), bot = Math.min(l.fim, H1);
+    el.style.cssText = `left:${46 + i * colW + 2}px;width:${colW - 4}px;top:${head + (top - H0) / 30 * ROW + 1}px;height:${Math.max(bot - top, 15) / 30 * ROW - 2}px`;
+    el.innerHTML = `<b>${r.status === 'aguardando_pix' ? '⏳ ' : ''}${esc(r.nome.split(' ')[0])}</b>${hm(l.ini)} · ${esc(P(r.procedimento_id).nome.split(' ')[0])}`;
+    g.appendChild(el);
+  });
+  const conf = vis.filter(r => ['confirmado', 'concluido'].includes(r.status));
+  const recebido = conf.reduce((s, r) => s + r.sinal_centavos, 0) + vis.filter(r => r.status === 'concluido').reduce((s, r) => s + r.valor_centavos - r.sinal_centavos, 0);
+  const aReceber = vis.filter(r => r.status === 'confirmado').reduce((s, r) => s + r.valor_centavos - r.sinal_centavos, 0);
+  $('#kpis').innerHTML = `<div class="kpi"><small>Atendimentos</small><b>${conf.length}</b></div><div class="kpi"><small>Aguardando Pix</small><b>${vis.filter(r => r.status === 'aguardando_pix').length}</b></div>
+   <div class="kpi"><small>Recebido (sinais + restantes)</small><b>${brl(recebido)}</b></div><div class="kpi"><small>A receber no dia</small><b>${brl(aReceber)}</b></div>`;
+}
+$('#grid').onclick = e => { const el = e.target.closest('.ev'); if (el) abrir(el.dataset.id); };
+$('#sPrev').onclick = () => { semana = addDias(semana, -7); atualizar(); };
+$('#sNext').onclick = () => { semana = addDias(semana, 7); atualizar(); };
+
+function abrir(id) {
+  const r = R.find(x => String(x.id) === id); if (!r) return;
+  const p = P(r.procedimento_id), l = local(r), resto = r.valor_centavos - r.sinal_centavos;
+  const lbl = { aguardando_pix: 'Aguardando Pix do sinal', confirmado: 'Sinal confirmado', concluido: 'Concluído · pago', faltou: 'Faltou' }[r.status];
+  let acts = '';
+  if (r.status === 'aguardando_pix') acts = `<button class="btn btn-main" data-a="confirmado">Confirmar Pix do sinal</button><button class="btn btn-line" data-a="cancelado">Cancelar e liberar</button>`;
+  if (r.status === 'confirmado') acts = `<button class="btn btn-main" data-a="concluido">Atendido · restante pago (Pix)</button><button class="btn btn-line" data-a="faltou">Marcar falta</button>`;
+  if (r.status === 'concluido' || r.status === 'faltou') acts = `<button class="btn btn-line" data-a="confirmado">Desfazer</button>`;
+  const tel = r.whatsapp.length <= 11 ? '55' + r.whatsapp : r.whatsapp;
+  $('#modal').innerHTML = `<h4>${esc(r.nome)}</h4><span class="tag">${lbl}</span>
+   <div class="resumo" style="margin-top:12px"><div><span>${esc(p.nome)}</span><span>${brl(r.valor_centavos)}</span></div><div><span>${fmtDia(l.data)} às ${hm(l.ini)}</span><span>${durTxt(l.fim - l.ini)}</span></div>
+   <div><span>Sinal (Pix)</span><span>${brl(r.sinal_centavos)}</span></div><div><span>Restante no dia (Pix)</span><span>${brl(resto)}</span></div>
+   <div><span>WhatsApp</span><a href="https://wa.me/${tel}" target="_blank" rel="noopener" style="color:var(--ouro-txt)">${esc(r.whatsapp)}</a></div></div>
+   <div class="row">${acts}</div><div class="row"><button class="btn" data-close style="color:var(--taupe)">Fechar</button></div>`;
+  $('#modal').querySelectorAll('[data-a]').forEach(x => x.onclick = async () => {
+    const novo = x.dataset.a;
+    try { await mudarStatus(r.id, novo); }
+    catch { toast('Não foi possível salvar. Tente de novo.'); return; }
+    r.status = novo; fechar(); renderGrid();
+    toast({ confirmado: 'Sinal confirmado. Horário garantido ✓', cancelado: 'Reserva cancelada e horário liberado', concluido: 'Atendimento concluído e pago ✓', faltou: 'Falta registrada' }[novo]);
+  });
+  $('#modal').querySelector('[data-close]').onclick = fechar;
+  $('#modal').classList.add('on'); $('#scrim').classList.add('on');
+}
+function fechar() { $('#modal').classList.remove('on'); $('#scrim').classList.remove('on'); }
+$('#scrim').onclick = fechar;
+
+$('#exportar').onclick = async () => {
+  try {
+    const csv = await exportarCsv(semana, addDias(semana, 6));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `reservas-${semana}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  } catch { toast('Não foi possível exportar. Tente de novo.'); }
+};
+
+/* ---------- horários ---------- */
+function renderCfg() {
+  $('#cfg').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(w => {
+    const c = D.horarios.find(x => x.dia_semana === w) || { dia_semana: w, ativo: false, inicio: '09:00', fim: '18:00' };
+    return `<div class="cfgrow ${c.ativo ? '' : 'off'}" data-w="${w}"><b>${NOMES[w]}</b>
+     <input type="time" value="${c.inicio}" data-k="inicio" step="1800" aria-label="Início"><input type="time" value="${c.fim}" data-k="fim" step="1800" aria-label="Fim">
+     <button class="sw ${c.ativo ? 'on' : ''}" data-k="on" aria-label="Atende neste dia"></button></div>`;
+  }).join('');
+}
+async function gravar(w, mud) {
+  const c = D.horarios.find(x => x.dia_semana === w) || { dia_semana: w, ativo: false, inicio: '09:00', fim: '18:00' };
+  const novo = { ...c, ...mud };
+  if (toMin(novo.fim) <= toMin(novo.inicio)) { toast('O fim precisa ser depois do início'); renderCfg(); return false; }
+  try { await salvarHorario(w, novo); } catch { toast('Não foi possível salvar. Tente de novo.'); renderCfg(); return false; }
+  D.horarios = [...D.horarios.filter(x => x.dia_semana !== w), novo];
+  renderCfg(); return true;
+}
+$('#cfg').onclick = async e => {
+  const b = e.target.closest('[data-k=on]'); if (!b) return;
+  const w = +b.closest('[data-w]').dataset.w, c = D.horarios.find(x => x.dia_semana === w);
+  const ativo = !(c && c.ativo);
+  if (await gravar(w, { ativo })) toast(ativo ? 'Dia liberado para agendamento' : 'Dia fechado para agendamento');
+};
+$('#cfg').onchange = async e => {
+  const i = e.target; if (i.type !== 'time' || !i.value) return;
+  if (await gravar(+i.closest('[data-w]').dataset.w, { [i.dataset.k]: i.value })) toast('Horário atualizado');
+};
+
+/* ---------- folgas ---------- */
+function renderFolgas() {
+  const f = D.folgas.filter(d => d >= hojeBR().data).sort();
+  $('#folgas').innerHTML = f.length ? f.map(d => `<div class="it"><span>${fmtDia(d)}</span><button class="btn btn-line" style="padding:6px 12px;font-size:11px" data-f="${d}">Liberar</button></div>`).join('') : '<p class="note">Nenhum dia bloqueado.</p>';
+}
+$('#fdata').min = hojeBR().data;
+$('#addFolga').onclick = async () => {
+  const v = $('#fdata').value; if (!v) { toast('Escolha um dia'); return; }
+  try { await addFolga(v); } catch { toast('Não foi possível salvar. Tente de novo.'); return; }
+  if (!D.folgas.includes(v)) D.folgas.push(v);
+  renderFolgas(); toast('Dia bloqueado');
+};
+$('#folgas').onclick = async e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  try { await removerFolga(b.dataset.f); } catch { toast('Não foi possível salvar. Tente de novo.'); return; }
+  D.folgas = D.folgas.filter(d => d !== b.dataset.f); renderFolgas(); toast('Dia liberado');
+};
+document.querySelector('.sh').onclick = e => {
+  const b = e.target.closest('[data-s]'); if (!b) return;
+  document.querySelectorAll('.sh button').forEach(x => x.classList.toggle('on', x === b));
+  ['semana', 'horarios', 'folgas'].forEach(s => $('#sp-' + s).hidden = s !== b.dataset.s);
+  if (b.dataset.s === 'semana') renderGrid();
+  if (b.dataset.s === 'horarios') renderCfg();
+  if (b.dataset.s === 'folgas') renderFolgas();
+};
+addEventListener('resize', () => { if (D && !$('#app').hidden && !$('#sp-semana').hidden) renderGrid(); });
+
+let tt;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800); }
+
+(async () => {
+  const s = await sessao().catch(() => null);
+  mostrar(!!s);
+  if (s) atualizar();
+})();
+</script>
+</body>
+</html>
